@@ -1,25 +1,32 @@
 #!/usr/bin/env ruby
 require_relative '../lib/lcl_timeclock'
+require_relative '../lib/lcl_timeclock/repl'
 require 'jwt'
 
 # 1. Parse Token
 auth_token = ARGV.find { |a| a.start_with?('--auth-token=') }&.split('=', 2)&.last
 if auth_token
-  # Fetch Hub Key for validation (Assuming same server local path)
-  pub_key = OpenSSL::PKey::RSA.new(File.read("/home/gary/.lcl_keys/public.pem"))
-  LclTimeclock.auth_claims = JWT.decode(auth_token, pub_key, true, { algorithm: 'RS256' })[0]
+  begin
+    pub_key = OpenSSL::PKey::RSA.new(File.read("/home/gary/.lcl_keys/public.pem"))
+    LclTimeclock.auth_claims = JWT.decode(auth_token, pub_key, true, { algorithm: 'RS256' })[0]
+  rescue => e
+    puts "Auth Error: #{e.message}"
+    exit(1)
+  end
   ARGV.delete_if { |a| a.start_with?('--auth-token=') }
 end
 
-command = ARGV.shift || "/help"
-
-case command
-when '/in'
-  LclTimeclock::Clock.clock_in(ARGV)
-when '/out'
-  LclTimeclock::Clock.clock_out(ARGV)
-when '/sync'
-  LclTimeclock::Clock.sync_data(ARGV)
+# 2. REPL or Direct
+if ARGV.empty?
+  LclTimeclock::REPL.run
 else
-  puts "Usage: lcl-timeclock /in | /out | /sync --auth-token=JWT"
+  cmd = ARGV.shift
+  case cmd
+  when '/in'      then LclTimeclock::Clock.clock_in(ARGV)
+  when '/out'     then LclTimeclock::Clock.clock_out(ARGV)
+  when '/sync'    then LclTimeclock::Clock.sync_data(ARGV)
+  when '/help'    then LclTimeclock::UI.display_help
+  else
+    puts "Unknown command. Try /help."
+  end
 end
